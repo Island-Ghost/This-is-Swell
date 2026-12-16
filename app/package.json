@@ -1,0 +1,39 @@
+{
+  "name": "noct402-app",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": "22.x || 24.x"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "setup:merchant": "node scripts/setup-merchant.mjs",
+    "test:testnet": "TESTNET=1 vitest run src/lib/testnet.test.ts"
+  },
+  "dependencies": {
+    "@gemwallet/api": "3.8.0",
+    "gsap": "^3.15.1",
+    "lenis": "^1.3.30",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "x402-xrpl": "0.3.4",
+    "xrpl": "^4.5.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}
