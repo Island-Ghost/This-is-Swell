@@ -1,0 +1,135 @@
+pragma language_version >= 0.29;
+
+// Noct402 agent budgets. An owner commits to a private spending policy; the
+// agent proves each payment fits it before any XRPL payment is made.
+import CompactStandardLibrary;
+import "Types";
+
+export {
+  KycRules, Credential, SanctionsGap, Policy, Spending, Payment, JubjubSchnorrSignature,
+  ownerIdOf, agentIdOf, credentialMessage, grantIdOf, policyCommitment,
+  spendingCommitment, bindingOf, nullifierOf
+};
+
+contract KycSource {
+  circuit currentRules(): KycRules;
+}
+
+export struct Grant {
+  policy:   Bytes<32>;
+  spending: Bytes<32>;
+  seq:      Uint<64>;
+  active:   Boolean;
+}
+
+export struct GrantSecrets {
+  policy:   Policy;
+  spending: Spending;
+  salt:     Bytes<32>;
+}
+
+export sealed ledger kyc: KycSource;
+export ledger grants: Map<Bytes<32>, Grant>;
+// nullifier -> payment binding. An entry is the verdict "this payment may be made".
+export ledger authorizations: Map<Bytes<32>, Bytes<32>>;
+
+witness ownerSecret(): Bytes<32>;
+witness agentSecret(): Bytes<32>;
+witness grantSecrets(grantId: Bytes<32>): GrantSecrets;
+witness signedCredential(): [Credential, JubjubSchnorrSignature];
+witness sanctionsGap(subjectKey: Uint<128>): MerkleTreePath<16, SanctionsGap>;
+
+constructor(kyc_: KycSource) {
+  kyc = disclose(kyc_);
+}
+
+export circuit createGrant(policy: Policy, salt: Bytes<32>): Bytes<32> {
+  assert(policy.ownerId == ownerIdOf(ownerSecret()), "not the policy owner");
+  const id = disclose(grantIdOf(policy.ownerId, salt));
+  assert(!grants.member(id), "grant already exists");
+  grants.insert(id, Grant {
+    policy:   disclose(policyCommitment(policy, salt)),
+    spending: disclose(spendingCommitment(Spending { day: 0, spent: 0 }, 0, salt)),
+    seq:      0,
+    active:   true
+  });
+  return id;
+}
+
+export circuit revokeGrant(grantId: Bytes<32>, salt: Bytes<32>): [] {
+  const id = disclose(grantId);
+  assert(id == grantIdOf(ownerIdOf(ownerSecret()), salt), "not the grant owner");
+  assert(grants.member(id), "unknown grant");
+  const g = grants.lookup(id);
+  grants.insert(id, Grant {
+    policy: g.policy, spending: g.spending, seq: g.seq, active: false
+  });
+}
+
+circuit requireEligibleOwner(rules: KycRules, ownerId: Bytes<32>, until: Uint<64>): [] {
+  const [c, signature] = signedCredential();
+  const issuer = constructJubjubPoint(rules.issuerX, rules.issuerY);
+  assert(jubjubSchnorrVerify<5>(credentialMessage(c), signature, issuer),
+         "credential not signed by the trusted issuer");
+  assert(c.ownerId == ownerId, "credential belongs to someone else");
+  assert(until <= c.expiresAt, "credential expired");
+
+  const j = c.jurisdiction;
+  assert(j != 0, "no jurisdiction");
+  const a = rules.jurisdictions;
+  assert(j == a[0] || j == a[1] || j == a[2] || j == a[3] ||
+         j == a[4] || j == a[5] || j == a[6] || j == a[7],
+         "jurisdiction not allowed");
+
+  const gap = sanctionsGap(c.subjectKey);
+  assert(merkleTreePathRoot<16, SanctionsGap>(gap) == rules.sanctionsRoot,
+         "gap is not from the current sanctions list");
+  assert(gap.leaf.low < c.subjectKey && c.subjectKey < gap.leaf.high, "owner is sanctioned");
+}
+
+// Proves the payment is allowed and debits the private budget. `day` and
+// `payment.expiresAt` are disclosed because they are compared with block time.
+export circuit authorize(grantId: Bytes<32>, payment: Payment, day: Uint<32>): [] {
+  const id = disclose(grantId);
+  assert(grants.member(id), "unknown grant");
+  const g = grants.lookup(id);
+  assert(g.active, "grant revoked");
+
+  const s = grantSecrets(id);
+  const p = s.policy;
+  assert(policyCommitment(p, s.salt) == g.policy, "wrong policy");
+  assert(spendingCommitment(s.spending, g.seq, s.salt) == g.spending, "wrong running total");
+
+  const secret = agentSecret();
+  assert(agentIdOf(secret) == p.agentId, "not the grant's agent");
+
+  // The grant's own expiry stays private: the payment must end before it does.
+  assert(blockTimeLt(disclose(payment.expiresAt)), "payment expired");
+  assert(payment.expiresAt <= p.expiresAt, "grant expired");
+  const today = disclose(day);
+  assert(blockTimeGte(today * 86400 as Uint<64>), "wrong day");
+  assert(blockTimeLt((today + 1) * 86400 as Uint<64>), "wrong day");
+
+  assert(payment.asset == p.asset, "asset not allowed");
+  assert(payment.category == p.category, "category not allowed");
+  assert(payment.amount > 0, "amount is zero");
+  assert(payment.amount <= p.maxPerPayment, "over the per-payment limit");
+  const before = s.spending.day == today ? s.spending.spent : 0;
+  const total = before + payment.amount;
+  assert(total <= p.dailyCap, "over the daily cap");
+
+  requireEligibleOwner(kyc.currentRules(), p.ownerId, payment.expiresAt);
+
+  const nullifier = disclose(nullifierOf(secret, payment.invoiceHash));
+  assert(!authorizations.member(nullifier), "invoice already authorized");
+  authorizations.insert(nullifier, disclose(bindingOf(payment)));
+
+  const next = (g.seq + 1) as Uint<64>;
+  grants.insert(id, Grant {
+    policy:   g.policy,
+    spending: disclose(spendingCommitment(
+      Spending { day: today, spent: total as Uint<64> }, next, s.salt)),
+    seq:      next,
+    active:   true
+  });
+}

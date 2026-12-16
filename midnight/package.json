@@ -1,0 +1,25 @@
+{
+  "name": "noct402-midnight",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "compile": "compact compile +0.37.0 src/KycRegistry.compact build/KycRegistry && compact compile +0.37.0 src/AgentBudget.compact build/AgentBudget",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:proof": "PROOFS=1 vitest run test/proof.test.ts"
+  },
+  "dependencies": {
+    "@midnight-ntwrk/compact-runtime": "0.22.0"
+  },
+  "devDependencies": {
+    "@midnightntwrk/ledger-v9": "1.0.2",
+    "@midnightntwrk/zkir-v3": "3.2.1",
+    "@types/node": "^24.19.5",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

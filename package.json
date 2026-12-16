@@ -19,7 +19,7 @@
     "compile:skip-zk": "npm run compile:skip-zk --workspace=contracts",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "vitest run --exclude 'app/**' --exclude '**/node_modules/**'",
+    "test": "vitest run --exclude 'app/**' --exclude 'midnight/**' --exclude '**/node_modules/**'",
     "dev:gateway": "npm run dev --workspace=gateway",
     "proof-server:up": "docker compose up -d proof-server",
     "proof-server:down": "docker compose down",

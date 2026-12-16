@@ -1,0 +1,60 @@
+pragma language_version >= 0.29;
+
+// Noct402 KYC registry: which issuer is trusted, who is sanctioned, and which
+// jurisdictions are allowed. It never sees a credential.
+import CompactStandardLibrary;
+import "Types";
+
+export { KycRules, Credential, SanctionsGap, ownerIdOf, credentialMessage };
+
+export ledger admin: Bytes<32>;
+export ledger issuer: JubjubPoint;
+export ledger jurisdictions: Vector<8, Uint<16>>;
+export ledger sanctionsRoot: MerkleTreeDigest;
+export ledger sanctionsValidUntil: Uint<64>;
+
+witness adminSecret(): Bytes<32>;
+
+export pure circuit adminIdOf(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<[Bytes<32>, Bytes<32>]>([pad(32, "noct402:admin:v1"), secret]);
+}
+
+constructor(
+  issuer_: JubjubPoint,
+  jurisdictions_: Vector<8, Uint<16>>,
+  sanctionsRoot_: MerkleTreeDigest,
+  validUntil: Uint<64>
+) {
+  admin = disclose(adminIdOf(adminSecret()));
+  issuer = disclose(issuer_);
+  jurisdictions = disclose(jurisdictions_);
+  sanctionsRoot = disclose(sanctionsRoot_);
+  sanctionsValidUntil = disclose(validUntil);
+}
+
+circuit requireAdmin(): [] {
+  assert(admin == adminIdOf(adminSecret()), "not the registry admin");
+}
+
+export circuit publishSanctions(root: MerkleTreeDigest, validUntil: Uint<64>): [] {
+  requireAdmin();
+  sanctionsRoot = disclose(root);
+  sanctionsValidUntil = disclose(validUntil);
+}
+
+export circuit setIssuer(issuer_: JubjubPoint): [] {
+  requireAdmin();
+  issuer = disclose(issuer_);
+}
+
+// Called by AgentBudget in the same transaction as each payment. Fails once the
+// sanctions list is stale, so an abandoned list stops payments.
+export circuit currentRules(): KycRules {
+  assert(blockTimeLt(sanctionsValidUntil), "sanctions list is stale");
+  return KycRules {
+    issuerX: jubjubPointX(issuer),
+    issuerY: jubjubPointY(issuer),
+    sanctionsRoot: sanctionsRoot,
+    jurisdictions: jurisdictions
+  };
+}

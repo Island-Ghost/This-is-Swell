@@ -1,0 +1,99 @@
+// Types and hashes shared by the two Noct402 contracts and by the off-chain code.
+module Types {
+  import CompactStandardLibrary;
+
+  // What the KYC registry currently demands. Every field is public.
+  export struct KycRules {
+    // The issuer key as coordinates: compiler 0.37.0 cannot generate keys for a
+    // call between contracts that returns a JubjubPoint.
+    issuerX:       Field;
+    issuerY:       Field;
+    sanctionsRoot: MerkleTreeDigest;
+    jurisdictions: Vector<8, Uint<16>>; // ISO 3166-1 numeric, 0 = unused slot
+  }
+
+  // Signed by the KYC issuer. Private: it only ever appears as a witness.
+  export struct Credential {
+    ownerId:      Bytes<32>;
+    subjectKey:   Uint<128>; // the key the sanctions provider lists people under
+    jurisdiction: Uint<16>;
+    expiresAt:    Uint<64>;
+  }
+
+  // Two neighbours in the provider's sorted list: nobody between them is listed.
+  export struct SanctionsGap {
+    low:  Uint<128>;
+    high: Uint<128>;
+  }
+
+  // Private terms of a grant. Only a commitment to them is on the ledger.
+  export struct Policy {
+    ownerId:       Bytes<32>;
+    agentId:       Bytes<32>;
+    asset:         Bytes<32>;
+    category:      Bytes<32>;
+    maxPerPayment: Uint<64>;
+    dailyCap:      Uint<64>;
+    expiresAt:     Uint<64>;
+  }
+
+  export struct Spending {
+    day:   Uint<32>; // days since the Unix epoch, UTC
+    spent: Uint<64>;
+  }
+
+  // Everything the XRPL payment must match. Only its hash is disclosed.
+  export struct Payment {
+    invoiceHash: Bytes<32>;
+    amount:      Uint<64>; // millionths of one unit of the asset
+    asset:       Bytes<32>;
+    category:    Bytes<32>;
+    recipient:   Bytes<32>;
+    payer:       Bytes<32>;
+    expiresAt:   Uint<64>;
+  }
+
+  export pure circuit ownerIdOf(secret: Bytes<32>): Bytes<32> {
+    return persistentHash<[Bytes<32>, Bytes<32>]>([pad(32, "noct402:owner:v1"), secret]);
+  }
+
+  export pure circuit agentIdOf(secret: Bytes<32>): Bytes<32> {
+    return persistentHash<[Bytes<32>, Bytes<32>]>([pad(32, "noct402:agent:v1"), secret]);
+  }
+
+  export pure circuit credentialMessage(c: Credential): Vector<5, Field> {
+    return [
+      pad(32, "noct402:credential:v1") as Field,
+      degradeToTransient(c.ownerId),
+      c.subjectKey as Field,
+      c.jurisdiction as Field,
+      c.expiresAt as Field
+    ];
+  }
+
+  export pure circuit grantIdOf(ownerId: Bytes<32>, salt: Bytes<32>): Bytes<32> {
+    return persistentHash<[Bytes<32>, Bytes<32>, Bytes<32>]>(
+      [pad(32, "noct402:grant:v1"), ownerId, salt]);
+  }
+
+  export pure circuit policyCommitment(p: Policy, salt: Bytes<32>): Bytes<32> {
+    return persistentCommit<[Bytes<32>, Policy]>([pad(32, "noct402:policy:v1"), p], salt);
+  }
+
+  // `seq` changes on every payment, so equal totals never give equal commitments.
+  export pure circuit spendingCommitment(
+    s: Spending, seq: Uint<64>, salt: Bytes<32>
+  ): Bytes<32> {
+    return persistentCommit<[Bytes<32>, Uint<64>, Spending]>(
+      [pad(32, "noct402:spending:v1"), seq, s], salt);
+  }
+
+  export pure circuit bindingOf(p: Payment): Bytes<32> {
+    return persistentHash<[Bytes<32>, Payment]>([pad(32, "noct402:payment:v1"), p]);
+  }
+
+  export pure circuit nullifierOf(agentSecret: Bytes<32>, invoiceHash: Bytes<32>): Bytes<32> {
+    return persistentHash<[Bytes<32>, Bytes<32>, Bytes<32>]>(
+      [pad(32, "noct402:nullifier:v1"), agentSecret, invoiceHash]);
+  }
+}
