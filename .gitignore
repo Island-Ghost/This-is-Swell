@@ -14,6 +14,8 @@ __pycache__/
 **/.mnemonic
 *.seed
 *.key
+.claude
+.devin
 
 # Midnight & m402 private state / sync caches / heavy ZK keys
 midnight-level-db/
