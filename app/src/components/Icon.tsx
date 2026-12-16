@@ -23,7 +23,9 @@ export type IconName =
   | "chevron-down"
   | "calendar"
   | "door"
-  | "hidden";
+  | "hidden"
+  | "pause"
+  | "play";
 
 const T = { fill: "currentColor", fillOpacity: 0.16, stroke: "none" } as const;
 
@@ -141,6 +143,18 @@ const paths: Record<IconName, React.ReactNode> = {
       <path d="M3 12c2.2-4 5.3-6 9-6s6.800 2 9 6c-2.200 4-5.300 6-9 6s-6.800-2-9-6Z" {...T} />
       <path d="M3 12c2.2-4 5.3-6 9-6s6.800 2 9 6c-2.200 4-5.300 6-9 6s-6.800-2-9-6Z" />
       <path d="M5 19 19 5" />
+    </>
+  ),
+  pause: (
+    <>
+      <path d="M8.500 5.500v13" />
+      <path d="M15.500 5.500v13" />
+    </>
+  ),
+  play: (
+    <>
+      <path d="M8 5.200v13.600L18.800 12 8 5.200Z" {...T} />
+      <path d="M8 5.200v13.600L18.800 12 8 5.200Z" />
     </>
   ),
 };

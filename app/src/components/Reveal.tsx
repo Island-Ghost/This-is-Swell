@@ -6,6 +6,8 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 gsap.registerPlugin(ScrollTrigger);
 
+const prefersStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 /**
  * Splits text into words that rise out of a blur, one after another
  * (Sanctum / Eternal style). `onLoad` plays immediately instead of on scroll.
@@ -31,7 +33,7 @@ export function BlurWords({
   const ref = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || prefersStill()) return;
     const words = el.querySelectorAll<HTMLElement>(".reveal-word");
     const ctx = gsap.context(() => {
       gsap.fromTo(
@@ -84,7 +86,7 @@ export function FadeUp({
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || prefersStill()) return;
     const ctx = gsap.context(() => {
       gsap.fromTo(
         el,
